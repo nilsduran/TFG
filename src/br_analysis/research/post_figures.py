@@ -655,6 +655,51 @@ def fig_poster_calibration(variant: str) -> Path:
     return save(fig, "calibration", variant)
 
 
+def fig_poster_alpha_replication(variant: str) -> Path:
+    """The thesis replication plot (alpha, article ROI, C vs IP), restyled.
+
+    The curves and SEM bands are taken from the thesis figure itself (its data was not kept as
+    arrays): the plot area is cropped, the old legend and significance marker are blanked, and the
+    title, axes, legend and significance bar are redrawn in the poster style.
+    """
+    from PIL import Image
+
+    paths = ProjectPaths.from_env("research", create_dirs=False)
+    img = np.asarray(Image.open(paths.project_dir / "docs" / "images" / "timecourse_v1_rep_c_vs_ip_alpha.png").convert("RGB")).copy()
+    img[103:190, 1139:1451] = 255  # old legend
+    img[303:355, 850:1449] = 255  # old significance bar and asterisk
+    plot = img[96:865, 136:1458]
+    surface = np.array([int(T["surface"][i:i + 2], 16) for i in (1, 3, 5)], dtype=np.uint8)
+    plot[(plot >= 250).all(axis=2)] = surface
+    # pixel -> data calibration measured from the thesis figure's ticks
+    ms_per_px, db_per_px = 500 / 315.667, 0.5 / 136.5
+    x0, x1 = (136 - 575.5) * ms_per_px / 1000, (1458 - 575.5) * ms_per_px / 1000
+    y0, y1 = (270.5 - 96) * db_per_px, (270.5 - 865) * db_per_px
+
+    fig, ax = plt.subplots(figsize=(5.2, 2.75))
+    fig.subplots_adjust(left=0.115, right=0.97, top=0.88, bottom=0.17)
+    ax.imshow(plot, extent=[x0, x1, y1, y0], aspect="auto", interpolation="lanczos", zorder=1)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y1, y0)
+    ax.grid(False)
+    ax.axvline(0, color=T["axis"], lw=0.8, zorder=2)
+    ax.text(0.025, -2.12, "stimulus on", fontsize=7, color=T["muted"], va="bottom")
+    bar = -0.33
+    ax.plot([0.44, 1.38], [bar, bar], color=T["ink"], lw=2.2, solid_capstyle="butt", zorder=3)
+    ax.text(0.91, bar + 0.06, "C ≠ IP, cluster p = 0.0003", ha="center", va="bottom", fontsize=7.5, color=T["ink"])
+    ax.set_xticks([-0.5, 0, 0.5, 1.0])
+    ax.xaxis.set_major_formatter(lambda v, _: f"{v:g}".replace("-", "−"))
+    ax.set_yticks([0.5, 0, -0.5, -1, -1.5, -2])
+    ax.yaxis.set_major_formatter(lambda v, _: f"{v:g}".replace("-", "−"))
+    ax.set_xlabel("Time from stimulus onset (s)")
+    ax.set_ylabel("Alpha power (dB)")
+    ax.set_title("Alpha 8–12 Hz, parieto-occipital ROI of the original study")
+    ax.legend(handles=[plt.Line2D([], [], color="#377eb8", lw=1.8, label="congruent (C)"),
+                       plt.Line2D([], [], color="#e41a1c", lw=1.8, label="conflict (IP)")],
+              loc="upper right", handlelength=1.6, fontsize=7.5)
+    return save(fig, "alpha_replication", variant)
+
+
 def poster(directory: Path) -> None:
     """Poster versions of figures 1-3 plus the inertia panel, light theme, at A3 physical size."""
     global POSTER
@@ -664,7 +709,7 @@ def poster(directory: Path) -> None:
              "ytick.labelsize": 8, "legend.fontsize": 8, "axes.titlepad": 7}
     try:
         with theme("light"), plt.rc_context(small):
-            for make in (fig_ladder, fig_maps, fig_poster_calibration):  # section 3 uses the thesis figure
+            for make in (fig_ladder, fig_maps, fig_poster_alpha_replication, fig_poster_calibration):
                 print(make("light"))
     finally:
         POSTER = None
