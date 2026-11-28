@@ -655,6 +655,92 @@ def fig_poster_calibration(variant: str) -> Path:
     return save(fig, "calibration", variant)
 
 
+REGIONS = [("Fp", "AF"), ("F",), ("FT", "FC"), ("T", "C"), ("TP", "CP"), ("P",), ("PO",), ("O",)]
+REGION_NAMES = ["prefrontal", "frontal", "fronto-central", "central", "centro-parietal", "parietal", "parieto-occ.", "occipital"]
+
+
+def _alpha_cluster() -> dict:
+    """Group t-map (C - IP alpha power, 47 subjects, 0-1.5 s) and its cluster mask, cached."""
+    cache = research_dir() / "alpha_cluster.npz"
+    if cache.exists():
+        z = np.load(cache, allow_pickle=True)
+        return {k: z[k] for k in z.files}
+    import mne
+    from scipy import stats
+
+    from ..cluster_analysis import subject_condition_means
+    from ..power import load_power_dataset
+    from ..reduction import channel_adjacency
+    from ..tasks import get_task
+
+    paths = ProjectPaths.from_env("research", create_dirs=False)
+    d = load_power_dataset(paths, get_task("c_vs_ip"), verbose=False)
+    means, _ = subject_condition_means(d, "alpha")
+    effects = means[:, 0] - means[:, 1]  # C - IP
+    channels = list(d.channel_names)
+    thr = float(stats.t.ppf(1 - 0.01 / 2, len(effects) - 1))
+    t_obs, clusters, pv, _ = mne.stats.spatio_temporal_cluster_1samp_test(
+        effects.transpose(0, 2, 1), adjacency=channel_adjacency(channels), threshold=thr, tail=0,
+        n_permutations=5000, seed=42, out_type="indices", verbose=False)
+    best = int(np.argmin(pv))
+    mask = np.zeros(t_obs.shape, bool)
+    mask[clusters[best]] = True
+    out = {"t": t_obs.T, "mask": mask.T, "p": float(pv[best]), "channels": np.array(channels), "times": np.asarray(d.times)}
+    np.savez(cache, **out)
+    return out
+
+
+def fig_poster_alpha_cluster(variant: str) -> Path:
+    """Half-width channel x time map of the C vs IP alpha effect, with the significant cluster outlined."""
+    r = _alpha_cluster()
+    channels, times = list(r["channels"]), r["times"]
+
+    def region(ch):
+        prefix = "".join(c for c in ch if c.isalpha()).rstrip("z")
+        for i, group in enumerate(REGIONS):
+            if prefix in group:
+                return i
+        return len(REGIONS)
+
+    order = sorted(range(len(channels)), key=lambda i: (region(channels[i]), i))
+    t = r["t"][order]
+    mask = r["mask"][order]
+    regions = [region(channels[i]) for i in order]
+
+    fig, ax = plt.subplots(figsize=(5.2, 2.75))
+    fig.subplots_adjust(left=0.2, right=0.9, top=0.9, bottom=0.17)
+    vmax = 6
+    half = (times[1] - times[0]) / 2
+    extent = [times[0] - half, times[-1] + half, len(order) - 0.5, -0.5]
+    im = ax.imshow(t, aspect="auto", cmap=diverging(), vmin=-vmax, vmax=vmax, extent=extent, interpolation="nearest")
+    step = times[1] - times[0]
+    padded = np.pad(mask.astype(float), 1)  # close the outline at the edges
+    px = np.concatenate([[times[0] - step], times, [times[-1] + step]])
+    py = np.arange(-1, len(order) + 1)
+    ax.contour(px, py, padded, levels=[0.5], colors=T["ink"], linewidths=1.1)
+    ax.set_ylim(len(order) - 0.5, -0.5)
+    ax.grid(False)
+    bounds = [i for i in range(1, len(regions)) if regions[i] != regions[i - 1]]
+    for b in bounds:
+        ax.axhline(b - 0.5, color=T["surface"], lw=0.8)
+    starts = [0] + bounds
+    ends = bounds + [len(regions)]
+    ax.set_yticks([(s + e - 1) / 2 for s, e in zip(starts, ends)],
+                  [REGION_NAMES[regions[s]] if regions[s] < len(REGION_NAMES) else "" for s in starts])
+    ax.tick_params(axis="y", labelsize=7)
+    ax.set_xticks([0, 0.5, 1.0, 1.5])
+    ax.set_xlim(0, 1.5)
+    ax.set_xlabel("Time from stimulus onset (s)")
+    ax.set_title(f"Alpha 8–12 Hz, congruent − conflict   ·   cluster p = {r['p']:.3f}")
+    cax = fig.add_axes([0.915, 0.17, 0.018, 0.73])
+    cb = fig.colorbar(im, cax=cax)
+    cb.outline.set_visible(False)
+    cb.set_ticks([-vmax, 0, vmax])
+    cb.ax.tick_params(labelsize=7, length=0)
+    cb.set_label("t", fontsize=8, rotation=0, labelpad=4)
+    return save(fig, "alpha_cluster", variant)
+
+
 def poster(directory: Path) -> None:
     """Poster versions of figures 1-3 plus the inertia panel, light theme, at A3 physical size."""
     global POSTER
@@ -664,7 +750,7 @@ def poster(directory: Path) -> None:
              "ytick.labelsize": 8, "legend.fontsize": 8, "axes.titlepad": 7}
     try:
         with theme("light"), plt.rc_context(small):
-            for make in (fig_ladder, fig_maps, fig_poster_behaviour, fig_poster_calibration):
+            for make in (fig_ladder, fig_maps, fig_poster_alpha_cluster, fig_poster_calibration):
                 print(make("light"))
     finally:
         POSTER = None
