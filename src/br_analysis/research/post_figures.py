@@ -668,9 +668,16 @@ def fig_poster_alpha_replication(variant: str) -> Path:
     img = np.asarray(Image.open(paths.project_dir / "docs" / "images" / "timecourse_v1_rep_c_vs_ip_alpha.png").convert("RGB")).copy()
     img[103:190, 1139:1451] = 255  # old legend
     img[303:355, 850:1449] = 255  # old significance bar and asterisk
-    plot = img[96:865, 136:1458]
-    surface = np.array([int(T["surface"][i:i + 2], 16) for i in (1, 3, 5)], dtype=np.uint8)
-    plot[(plot >= 250).all(axis=2)] = surface
+    plot = img[96:865, 136:1458].astype(float)
+    # Recolour. Every pixel of the thesis plot is white composited with layers of its blue, its red
+    # and (antialiased edges) black, so it is exactly white + a(blue - white) + b(red - white)
+    # + k(black - white). Solve for (a, b, k) per pixel and rebuild with the poster colours.
+    rgb = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], dtype=float)
+    white, old = rgb("#ffffff"), np.stack([rgb("#377eb8"), rgb("#e41a1c"), rgb("#000000")])
+    weights = np.linalg.solve((old - white).T, (plot - white).reshape(-1, 3).T).T.clip(0, 1)
+    new = np.stack([rgb(T["blue"]), rgb(T["orange"]), rgb(T["ink"])])
+    surface = rgb(T["surface"])
+    plot = (surface + weights @ (new - surface)).clip(0, 255).reshape(plot.shape).astype(np.uint8)
     # pixel -> data calibration measured from the thesis figure's ticks
     ms_per_px, db_per_px = 500 / 315.667, 0.5 / 136.5
     x0, x1 = (136 - 575.5) * ms_per_px / 1000, (1458 - 575.5) * ms_per_px / 1000
@@ -694,8 +701,8 @@ def fig_poster_alpha_replication(variant: str) -> Path:
     ax.set_xlabel("Time from stimulus onset (s)")
     ax.set_ylabel("Alpha power (dB)")
     ax.set_title("Alpha 8–12 Hz, parieto-occipital ROI of the original study")
-    ax.legend(handles=[plt.Line2D([], [], color="#377eb8", lw=1.8, label="congruent (C)"),
-                       plt.Line2D([], [], color="#e41a1c", lw=1.8, label="conflict (IP)")],
+    ax.legend(handles=[plt.Line2D([], [], color=T["blue"], lw=1.8, label="congruent (C)"),
+                       plt.Line2D([], [], color=T["orange"], lw=1.8, label="conflict (IP)")],
               loc="upper right", handlelength=1.6, fontsize=7.5)
     return save(fig, "alpha_replication", variant)
 
