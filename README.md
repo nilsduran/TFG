@@ -83,6 +83,13 @@ channels and time points**, with family-wise error control. The C vs IP alpha ef
 broad posterior cluster (*p*<sub>FWER</sub> = 0.001). The IM vs IP clusters are weaker and less
 stable across subjects, as measured by subject-to-group Jaccard divergence.
 
+The thesis also reported a late fronto-medial **theta** effect in C vs IP (more theta with
+conflict, Fz and FCz, about 0.9–1.4 s, *p* = 0.026). That region was chosen from a cluster found in
+the same data, after a grid search over regions and thresholds, so the test was circular. Re-checked
+after submission with the refactored power pipeline and all 47 subjects, the effect keeps its
+direction but does not reach significance: no cluster forms in Fz/FCz (largest *t* = 1.7) or anywhere
+on the scalp, while the alpha cluster remains (*p* = 0.002).
+
 <p align="center">
   <img src="docs/images/clustering_topomaps.png" width="820" alt="Topographic t-value maps over time for theta and alpha in both tasks; the C vs IP alpha row shows a large significant posterior cluster from 500 to 1300 ms.">
 </p>

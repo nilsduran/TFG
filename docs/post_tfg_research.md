@@ -377,6 +377,11 @@ C vs IP, finestra 0–1,5 s, tots els subjectes.
   = 0,08): una tendència.
 - A tot el cuir cabellut, el theta tampoc arriba (millor clúster posterior, p = 0,16).
 - L'alfa sí que es manté: clúster ampli posterior i central des de ~0,4–0,6 s, p = 0,002.
+- ROI data-driven de la tesi (notebook `08_clustering`): la ROI era Fz + FCz, els canals del clúster
+  de theta trobat a les mateixes dades després d'una cerca en graella (3 ROIs × 8 llindars × 12 nivells
+  de correcció). Sobre la mitjana d'aquesta ROI, el test temporal donava 0,94–1,38 s, p = 0,026. És
+  circular (ROI i test amb les mateixes dades). Refet amb el pipeline actual i els 47 subjectes:
+  cap clúster temporal a Fz + FCz (t màxim 1,7 a 0,83 s) ni a Fz + FCz + Cz (t màxim 1,4).
 
 ### Per què afegir IM com a tercera classe no empitjora C vs IP
 
