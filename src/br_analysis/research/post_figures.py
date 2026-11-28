@@ -741,6 +741,68 @@ def fig_poster_alpha_cluster(variant: str) -> Path:
     return save(fig, "alpha_cluster", variant)
 
 
+def _alpha_roi() -> dict:
+    """Per-subject alpha power (dB vs pre-stimulus) in the article's parieto-occipital ROI, C and IP, cached."""
+    cache = research_dir() / "alpha_roi.npz"
+    if cache.exists():
+        z = np.load(cache)
+        return {k: z[k] for k in z.files}
+    import mne
+    from scipy import stats
+
+    from ..cluster_analysis import ARTICLE_ROIS, subject_condition_means
+    from ..power import load_power_dataset
+    from ..tasks import get_task
+
+    paths = ProjectPaths.from_env("research", create_dirs=False)
+    d = load_power_dataset(paths, get_task("c_vs_ip"), verbose=False)
+    means, _ = subject_condition_means(d, "alpha")  # (subjects, [C, IP], channels, times)
+    roi = [list(d.channel_names).index(c) for c in ARTICLE_ROIS["alpha"]]
+    curves = means[:, :, roi].mean(2)
+    diff = curves[:, 0] - curves[:, 1]
+    thr = float(stats.t.ppf(1 - 0.05 / 2, len(diff) - 1))
+    _, clusters, pv, _ = mne.stats.permutation_cluster_1samp_test(
+        diff, threshold=thr, n_permutations=5000, seed=42, tail=0, out_type="indices", verbose=False)
+    sig = np.zeros(len(d.times), bool)
+    p_best = 1.0
+    for c, p in zip(clusters, pv):
+        if p < 0.05:
+            sig[c[0]] = True
+        p_best = min(p_best, float(p))
+    out = {"c": curves[:, 0], "ip": curves[:, 1], "times": np.asarray(d.times), "sig": sig, "p": np.array(p_best)}
+    np.savez(cache, **out)
+    return out
+
+
+def fig_poster_alpha_roi(variant: str) -> Path:
+    """Half-width replication panel: alpha time course in the paper's ROI, congruent vs conflict."""
+    r = _alpha_roi()
+    t = r["times"]
+    fig, ax = plt.subplots(figsize=(5.2, 2.75))
+    fig.subplots_adjust(left=0.115, right=0.97, top=0.88, bottom=0.17)
+    for key, color, label in (("c", T["muted"], "congruent (C)"), ("ip", T["blue"], "conflict (IP)")):
+        m = r[key].mean(0)
+        e = r[key].std(0, ddof=1) / np.sqrt(len(r[key]))
+        ax.fill_between(t, m - e, m + e, color=color, alpha=0.18, lw=0)
+        ax.plot(t, m, color=color, lw=1.8, label=label)
+    sig = r["sig"]
+    lo = min(r["c"].mean(0).min(), r["ip"].mean(0).min())
+    hi = max(r["c"].mean(0).max(), r["ip"].mean(0).max())
+    bar = hi + 0.35
+    if sig.any():
+        ax.plot(t[sig], np.full(sig.sum(), bar), color=T["ink"], lw=2.2, solid_capstyle="butt")
+        label = "p < 0.001" if float(r["p"]) < 0.001 else f"p = {float(r['p']):.3f}"
+        ax.text(t[sig].mean(), bar + 0.08, f"C ≠ IP, cluster {label}", ha="center", va="bottom", fontsize=7.5, color=T["ink"])
+    ax.set_ylim(lo - 0.3, bar + 0.45)
+    ax.set_xlim(0, 1.5)
+    ax.set_xticks([0, 0.5, 1.0, 1.5])
+    ax.set_xlabel("Time from stimulus onset (s)")
+    ax.set_ylabel("Alpha power (dB)")
+    ax.set_title("Alpha 8–12 Hz, parieto-occipital ROI of the original study")
+    ax.legend(loc="lower left", handlelength=1.6, fontsize=7.5)
+    return save(fig, "alpha_roi", variant)
+
+
 def poster(directory: Path) -> None:
     """Poster versions of figures 1-3 plus the inertia panel, light theme, at A3 physical size."""
     global POSTER
@@ -750,7 +812,7 @@ def poster(directory: Path) -> None:
              "ytick.labelsize": 8, "legend.fontsize": 8, "axes.titlepad": 7}
     try:
         with theme("light"), plt.rc_context(small):
-            for make in (fig_ladder, fig_maps, fig_poster_alpha_cluster, fig_poster_calibration):
+            for make in (fig_ladder, fig_maps, fig_poster_alpha_roi, fig_poster_calibration):
                 print(make("light"))
     finally:
         POSTER = None
