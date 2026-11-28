@@ -382,6 +382,17 @@ C vs IP, finestra 0–1,5 s, tots els subjectes.
   de correcció). Sobre la mitjana d'aquesta ROI, el test temporal donava 0,94–1,38 s, p = 0,026. És
   circular (ROI i test amb les mateixes dades). Refet amb el pipeline actual i els 47 subjectes:
   cap clúster temporal a Fz + FCz (t màxim 1,7 a 0,83 s) ni a Fz + FCz + Cz (t màxim 1,4).
+- Cerca data-driven completa (`python -m br_analysis.research.theta_search`), tots els sensors i
+  temps, que ja considera qualsevol regió contigua sensor × temps:
+  - clústers amb llindars de formació 0,1 / 0,05 / 0,01 / 0,005 / 0,001: el millor és sempre
+    **posterior** i tardà (O1/O2/Oz/PO, ~1,1–1,5 s), amb menys theta amb conflicte (com l'alfa,
+    probablement l'extrem baix de la mateixa supressió). p = 0,35 / 0,24 / 0,16 / 0,12 / 0,056;
+  - TFCE (sense triar llindar): p mínima 0,48, cap punt significatiu;
+  - t màxim sense corregir: −3,9 a O2, 1,46 s;
+  - selecció en meitats (trials senars trien la regió, parells la proven, i a l'inrevés): la regió
+    triada no es replica a l'altra meitat (p = 0,17 i 0,52, la segona en sentit contrari).
+  - Cap theta fronto-medial apareix enlloc. Conclusió: amb aquestes dades no hi ha cap efecte de theta
+    robust a C vs IP.
 
 ### Per què afegir IM com a tercera classe no empitjora C vs IP
 
